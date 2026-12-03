@@ -26,6 +26,24 @@ void main() {
   vec3 N = normalize(texture(uNormal, vUv).xyz);
   vec3 P = reconstructViewPos(vUv, depth);
   vec3 Lo = albedo * 0.05; // ambient faible
+  
+  vec3 light = vec3(0.0f);
+  for (int i = 0; i < uNumLights; i++)
+  {
+    vec3 lpos = uLightPos[i].rgb;
+    float lrad = uLightRadius[i];
+    
+    float dist = dot(lpos - P, lpos - P);
+    if (dist < lrad*lrad)
+    {
+      float d = sqrt(dist);
+      vec3 lDir = (lpos - P) / d;
+      
+      vec3 lcolor = uLightColor[i].rgb;
+      float attenuation = 1-d/lrad;
+      light += lcolor * max(dot(lDir, N), 0.0f) * attenuation * attenuation;
+    }
+  }
   // TODO : boucle sur les lumieres, attenuation (1-d/r)^2, Lambert
-  fragColor = vec4(Lo, 1.0);
+  fragColor = vec4(Lo+albedo*light, 1.0);
 }
