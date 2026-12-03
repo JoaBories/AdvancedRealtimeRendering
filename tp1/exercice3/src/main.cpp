@@ -6,10 +6,12 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <iostream>
+#include <ostream>
 
 // 0 = accumulation temporelle (approche A), 1 = vecteur vitesse (approche B)
 static int gMode = 0;
-static float gAlpha = 0.05f;
+static float gAlpha = 0.1f;
 static float gIntensity = 1.0f;
 
 void keyCallback(GLFWwindow*, int key, int, int action, int) {
@@ -37,18 +39,27 @@ int main() {
   scene.init(false);
   GLuint temporalProg = loadRenderProgram("fullscreen.vert", "temporal.frag");
   GLuint velocityProg = loadRenderProgram("fullscreen.vert", "velocity.frag");
+  GLuint bufferProg = loadRenderProgram("fullscreen.vert", "buffer.frag");
   GLuint emptyVao = makeEmptyVAO();
 
   GLuint color = createColorTexture(W, H, GL_RGBA8);
   GLuint depth = createDepthTexture(W, H);
   GLuint fbo = createFBOColorDepth(color, depth, true);
-
-  // Historique pour l'approche A (une frame precedente)
-  GLuint history = createColorTexture(W, H, GL_RGBA8);
+    
+  GLuint ping[2];
+  GLuint pingFbo[2];
+  for (int i = 0; i < 2; ++i) {
+    ping[i] = createColorTexture(W, H, GL_RGBA16F);
+    GLuint pingDepth = createDepthRenderbuffer(W, H);
+    pingFbo[i] = createFBOColorDepth(ping[i], pingDepth, false);
+  }
+  
   bool hasHistory = false;
 
   glm::mat4 prevViewProj(1.f);
   bool hasPrev = false;
+  
+  size_t frameCount = 0;
 
   while (!glfwWindowShouldClose(window)) {
     float time = static_cast<float>(glfwGetTime());
@@ -64,8 +75,7 @@ int main() {
     glClearColor(0.08f, 0.09f, 0.12f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     scene.draw(view, proj, time);
-
-    // Post-process -> ecran
+    
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, W, H);
     glDisable(GL_DEPTH_TEST);
@@ -74,23 +84,43 @@ int main() {
 
     if (gMode == 0) {
       // Approche A : accumulation temporelle
-      glUseProgram(temporalProg);
+      
+      GLuint read = frameCount%2;
+      GLuint write = (frameCount+1)%2;
+      
+      // Pass 1
+      glBindFramebuffer(GL_FRAMEBUFFER, pingFbo[write]);
+      glClearColor(0.08f, 0.09f, 0.12f, 1.f);
+      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+      
+      glUseProgram(bufferProg);
+      
       glActiveTexture(GL_TEXTURE0);
       glBindTexture(GL_TEXTURE_2D, color);
-      glUniform1i(glGetUniformLocation(temporalProg, "uCurrent"), 0);
+      glUniform1i(glGetUniformLocation(bufferProg, "uCurrent"), 0);
+      
       glActiveTexture(GL_TEXTURE1);
-      glBindTexture(GL_TEXTURE_2D, history);
-      glUniform1i(glGetUniformLocation(temporalProg, "uHistory"), 1);
-      glUniform1f(glGetUniformLocation(temporalProg, "uAlpha"), gAlpha);
-      glUniform1i(glGetUniformLocation(temporalProg, "uHasHistory"), hasHistory ? 1 : 0);
+      glBindTexture(GL_TEXTURE_2D, ping[read]);
+      glUniform1i(glGetUniformLocation(bufferProg, "uHistory"), 1);
+      
+      glUniform1f(glGetUniformLocation(bufferProg, "uAlpha"), gAlpha);
+      
+      GLenum attachments[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+      glDrawBuffers(2, attachments);
       glDrawArrays(GL_TRIANGLES, 0, 3);
       
-      // TODO try buffer circulaire
-      glCopyImageSubData(color, GL_TEXTURE_2D, 0, 0, 0, 0,
-                         history, GL_TEXTURE_2D, 0, 0, 0, 0, W, H, 1);
-      hasHistory = true;
+      // Pass 2
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+      glDisable(GL_DEPTH_TEST);
+      glClear(GL_COLOR_BUFFER_BIT);
       
-    } else {
+      glUseProgram(temporalProg);
+      glActiveTexture(GL_TEXTURE0);
+      glBindTexture(GL_TEXTURE_2D, ping[write]);
+      glUniform1i(glGetUniformLocation(temporalProg, "uCurrent"), 0);
+      glDrawArrays(GL_TRIANGLES, 0, 3);
+    } 
+    else {
       // Approche B : vecteur vitesse
       glUseProgram(velocityProg);
       glActiveTexture(GL_TEXTURE0);
@@ -116,6 +146,10 @@ int main() {
     hasPrev = true;
     glfwSwapBuffers(window);
     glfwPollEvents();
+    
+    frameCount++;
+    
+    std::cout << "Error:" << glGetError() << std::endl;
   }
   return 0;
 }
