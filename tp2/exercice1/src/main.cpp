@@ -25,23 +25,18 @@ int main() {
   GLuint preview = loadRenderProgram("fullscreen.vert", "preview.frag");
   GLuint emptyVao = makeEmptyVAO();
 
-  GLuint albedo = 0, normal = 0, depth = 0, fbo = 0;
-  // TODO : createColorTexture albedo RGBA8, normal RGBA16F, depth texture
-  // TODO : createFBOMRT (glDrawBuffers deja appele dans le helper)
-  (void)albedo;
-  (void)normal;
-  (void)depth;
-  (void)fbo;
-  (void)gbufferProg;
+  GLuint albedo = createColorTexture(W, H, GL_RGBA8);
+  GLuint normal = createColorTexture(W, H, GL_RGB16F);
+  GLuint depth = createDepthTexture(W, H);
+  GLuint colors[2] = {albedo, normal};
+  GLuint fbo = createFBOMRT(colors, 2, depth);
 
   while (!glfwWindowShouldClose(window)) {
     float time = static_cast<float>(glfwGetTime());
     float aspect = static_cast<float>(W) / static_cast<float>(H);
     glm::mat4 view = scene.defaultView(time * 0.2f);
     glm::mat4 proj = scene.defaultProj(aspect);
-
-    // TODO : binder fbo, clear, utiliser gbufferProg + scene mesh (ou scene.draw adapte)
-    // Pour simplifier le squelette : reutiliser scene.vao via un draw manuel.
+    
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, W, H);
     glEnable(GL_DEPTH_TEST);

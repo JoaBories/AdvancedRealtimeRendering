@@ -14,14 +14,32 @@ float linearize(float z) {
 }
 
 void main() {
-  if (uMode == 0) {
-    fragColor = vec4(texture(uAlbedo, vUv).rgb, 1.0);
-  } else if (uMode == 1) {
-    vec3 n = texture(uNormal, vUv).xyz * 0.5 + 0.5;
-    fragColor = vec4(n, 1.0);
-  } else {
-    float d = texture(uDepth, vUv).r;
-    float lin = linearize(d) / uFar;
-    fragColor = vec4(vec3(lin), 1.0);
+  if (vUv.x > 0.5f)
+  {
+    if (vUv.y > 0.5f)
+    {
+      fragColor = vec4(texture(uAlbedo, vUv).rgb, 1.0);
+    }
+    else
+    {
+      vec3 n = texture(uNormal, vUv).xyz * 0.5 + 0.5;
+      fragColor = vec4(n, 1.0);
+    }
+  }
+  else
+  {
+    if (vUv.y > 0.5f)
+    {
+      float d = texture(uDepth, vUv).r;
+      float lin = linearize(d) / uFar;
+      fragColor = vec4(vec3(lin), 1.0);
+    }
+    else
+    {
+      vec3 color = texture(uAlbedo, vUv).rgb;
+      vec3 n = texture(uNormal, vUv).xyz;
+      vec3 L = normalize(vec3(0.4, 0.8, 0.3));
+      fragColor = vec4(color * dot(n, L), 1.0f);
+    }
   }
 }
