@@ -8,27 +8,19 @@ float luma(vec3 c) {
   return dot(c, vec3(0.299, 0.587, 0.114));
 }
 
-vec4 sampleTexel(ivec2 p, ivec2 offset, ivec2 size) {
-  return texelFetch(uColor, clamp(p + offset, ivec2(0), size - 1), 0);
-}
-
-float computeL(ivec2 p, ivec2 offset, ivec2 size) {
-  return luma(sampleTexel(p, offset, size).rgb);
+float computeL(vec2 p, vec2 offset) {
+  return luma(texture(uColor, p + offset * uInvResolution).rgb);
 }
 
 float contrastThreshold = 0.01f;
+float halfSampleLength = 8.0f;
 
 void main() {
-  ivec2 size = textureSize(uColor, 0);
-  ivec2 p = ivec2(vUv * vec2(size));
-  
-  vec3 rgbM = texture(uColor, vUv).rgb;
-  
-  float l = computeL(p, ivec2(0,0), size);
-  float lN = computeL(p, ivec2( 0, 1), size);
-  float lS = computeL(p, ivec2( 0,-1), size);
-  float lW = computeL(p, ivec2( 1, 0), size);
-  float lE = computeL(p, ivec2(-1, 0), size);
+  float l =  computeL(vUv, vec2( 0.0f, 0.0f));
+  float lN = computeL(vUv, vec2( 0.0f, 1.0f));
+  float lS = computeL(vUv, vec2( 0.0f,-1.0f));
+  float lW = computeL(vUv, vec2( 1.0f, 0.0f));
+  float lE = computeL(vUv, vec2(-1.0f, 0.0f));
   
   float lmin = min(l, min(lN, min(lS, min(lW, lE))));
   float lmax = max(l, max(lN, max(lS, max(lW, lE))));
@@ -37,10 +29,23 @@ void main() {
   
   if (lRange > contrastThreshold)
   {
-    vec2 dir = vec2(lW-lE, lN-lS);
-    fragColor = vec4((dir+1)/2, 0.0f, 1.0f);
+    vec2 dir = vec2(lW-lE, lS-lN);
+    vec2 perp = vec2(-dir.y, dir.x) * uInvResolution;
+    
+    vec3 accumulation = vec3(0.0f);
+    
+    for (float i = -halfSampleLength; i <= halfSampleLength; i += 1.0f)
+    {
+      if (abs(i) < 0.1f) continue;
+      
+      vec2 pos = vUv + perp*i;
+      accumulation += texture(uColor, pos).rgb;
+    }
+    
+    accumulation = accumulation / (halfSampleLength*2);
+    fragColor = vec4(accumulation, 1.0f);
     return;
   }
   
-  fragColor = vec4(rgbM, 1.0);
+  fragColor = texture(uColor, vUv);
 }
